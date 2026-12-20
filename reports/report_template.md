@@ -72,7 +72,7 @@
 - RAG clearly better (question + why): For question 8, about finding a short word in a long text, RAG identified the prefix function, which is the right idea. The plain LLM suggested a hash table, which does not solve the mismatch problem. RAG's answer was too brief and had no citation, so it was only better in the main idea.
 - Plain LLM better or equal (question + why): For question 6, about ordering dependent build steps, the plain LLM at least used a directed graph and connected cycles with impossible dependencies. Its cycle test and suggested ordering were still flawed. RAG discussed Floyd's linked-list cycle algorithm, which is the wrong problem. For question 10, the plain LLM named Bellman-Ford, while RAG refused even though a Bellman-Ford chunk was among its sources; the plain answer's negative-cycle test was also wrong.
 - RAG failed (question + why): RAG gave no citations in any of the 10 answers. For question 10, it said the answer was not in the notes even though the Bellman-Ford article was included as source [S4]. For question 4, the retrieved chunks were about knapsack, but RAG gave the same incorrect transition for both cases. Question 1's RAG response was empty.
-- *(Level 3)* Not measured: I did not add unanswerable questions or run prompt experiments. Citation faithfulness was not meaningfully scored because RAG cited no sources (0/10 answers had citations).
+- *(Level 3)* (Level 3) refusal rate on unanswerable questions, citation faithfulness (x/10), prompt experiments:
 
 ## Reflection
 - The most surprising thing this week: The model's hallucinations were a lot than I expected. Even when the chunks were relevant, the model sometimes ignored them and gave a wrong answer.
