@@ -34,13 +34,15 @@ def tokenize(text: str) -> list[str]:
     """
     # TODO (Task 2, Level 1)
     # Hint: re.findall(r"[a-z0-9]+", text.lower()) gives you the words. Then filter out STOPWORDS.
-    raise NotImplementedError("Task 2 Level 1: tokenize")
+    tokens = re.findall(r"[a-z0-9]+", text.lower())
+    filtered_tokens = [t for t in tokens if t not in STOPWORDS]
+    return filtered_tokens
 
 
 def overlap_score(query_tokens: list[str], doc_tokens: list[str]) -> int:
     """The simplest possible search score: how many DISTINCT query words appear in the doc."""
     # TODO (Task 2, Level 1)   Hint: Python sets.
-    raise NotImplementedError("Task 2 Level 1: overlap_score")
+    return len(set(query_tokens) & set(doc_tokens))
 
 
 # ----------------------------------------------------------------------------
@@ -78,11 +80,21 @@ class BM25:
         #   self.df        dict: token -> number of documents containing it (count each doc once!)
         #   self.idf       dict: token -> self._idf(df)
         # then `return self` so you can write BM25().fit(docs).
-        raise NotImplementedError("Task 2 Level 2: BM25.fit")
+        self.N = len(docs_tokens)
+        self.doc_lens = np.array([len(doc) for doc in docs_tokens])
+        self.avgdl = np.mean(self.doc_lens)
+        self.tfs = [Counter(doc) for doc in docs_tokens]
+        self.df = {}
+        for doc in docs_tokens:
+            unique_tokens = set(doc)
+            for token in unique_tokens:
+                self.df[token] = self.df.get(token,0) + 1
+        self.idf = {token: self._idf(df) for token, df in self.df.items()}
+        return self
 
     def _idf(self, df: int) -> float:
         # TODO (Task 2, Level 2): rule 1, the idf formula from the class docstring. Use math.log.
-        raise NotImplementedError("Task 2 Level 2: BM25._idf")
+        return math.log(1 + (self.N - df + 0.5) / (df + 0.5))
 
     def score(self, query_tokens: list[str]) -> np.ndarray:
         """Return an array of length N with the BM25 score of every document."""
@@ -91,14 +103,26 @@ class BM25:
         # for every token t in the query (skip tokens with no idf, they appear in no document):
         #     for every document i: add  idf(t) * tf * (k1 + 1) / (tf + k1 * (1 - b + b * len_i / avgdl))
         # Start with plain Python loops. Level 3 asks you to make it faster with numpy.
-        raise NotImplementedError("Task 2 Level 2: BM25.score")
+        score = np.zeros(self.N)
+        for token in query_tokens:
+            if token not in self.idf:
+                continue
+            idf_t = self.idf[token]
+            for i in range(self.N):
+                tf = self.tfs[i][token]
+                len_i = self.doc_lens[i]
+                tf_part = tf * (self.k1 + 1) / (tf + self.k1 * (1 - self.b + self.b * len_i / self.avgdl))
+                score[i] += idf_t * tf_part
+        return score
 
     def top_k(self, query_tokens: list[str], k: int = 5) -> list[tuple[int, float]]:
         """Indices and scores of the k best documents, best first (ties: lower index first)."""
         # TODO (Task 2, Level 2)
         # Hint: scores = self.score(query_tokens); sort the indices by score, highest first;
         #       for equal scores the smaller index comes first.
-        raise NotImplementedError("Task 2 Level 2: BM25.top_k")
+        scores = self.score(query_tokens)
+        top_indices = np.argsort(-scores)[:k] 
+        return [(i, float(scores[i])) for i in top_indices]
 
 
 # ----------------------------------------------------------------------------

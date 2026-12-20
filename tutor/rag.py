@@ -31,7 +31,14 @@ def extract_citations(answer: str) -> list[int]:
     # TODO (Task 5, Level 1)
     # Hint: re.finditer(r"\[\s*[sS]\s*(\d+)\s*\]", answer) finds every citation;
     #       m.group(1) is the number as a string. Keep the first appearance only.
-    raise NotImplementedError("Task 5 Level 1: extract_citations")
+    citations = []
+    seen = set()
+    for m in re.finditer(r"\[\s*[sS]\s*(\d+)\s*\]", answer):
+        num = int(m.group(1))
+        if num not in seen:
+            citations.append(num)
+            seen.add(num)
+    return citations
 
 
 # ----------------------------------------------------------------------------
@@ -49,7 +56,14 @@ def format_sources(chunks) -> str:
     # TODO (Task 5, Level 2)
     # For chunk number i (starting at 1): f"[S{i}] ({c.doc} | {where})\n{c.text}"
     # where `where` is "title > section", or just the title if section is empty.
-    raise NotImplementedError("Task 5 Level 2: format_sources")
+    output = []
+    for i, c in enumerate(chunks, start=1):
+        where = c.title
+        if c.section:
+            where += f" > {c.section}"
+        output.append(f"[S{i}] ({c.doc} | {where})\n{c.text}")
+    
+    return "\n\n".join(output)
 
 
 def build_messages(question: str, chunks) -> list[dict]:
@@ -58,7 +72,11 @@ def build_messages(question: str, chunks) -> list[dict]:
     # TODO (Task 5, Level 2)
     # user content: "Sources:\n\n" + format_sources(chunks) + "\n\nQuestion: " + question
     # return [system message with SYSTEM_PROMPT, user message]
-    raise NotImplementedError("Task 5 Level 2: build_messages")
+    user_content = "Sources:\n\n" + format_sources(chunks) + "\n\nQuestion: " + question
+    return [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": user_content}
+    ]
 
 
 def check_citations(answer: str, num_sources: int) -> dict:
@@ -68,9 +86,15 @@ def check_citations(answer: str, num_sources: int) -> dict:
     - invalid: cited numbers that are < 1 or > num_sources (the model made them up)
     - said_not_found: the answer contains NOT_FOUND (ignoring case)"""
     # TODO (Task 5, Level 2)   Use extract_citations, then build the dict described above.
-    raise NotImplementedError("Task 5 Level 2: check_citations")
+    citations = extract_citations(answer)
+    invalid = [c for c in citations if c < 1 or c > num_sources]
 
-
+    return {
+        "cited": citations,
+        "invalid": invalid,
+        "has_citation": len(citations) > 0,
+        "said_not_found": NOT_FOUND.lower() in answer.lower()
+    }
 # ----------------------------------------------------------------------------
 # The full pipeline (given)
 # ----------------------------------------------------------------------------

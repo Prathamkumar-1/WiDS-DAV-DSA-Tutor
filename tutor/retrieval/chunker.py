@@ -71,7 +71,15 @@ def chunk_fixed_size(text: str, size: int = 1000, overlap: int = 100) -> list[st
     # TODO (Task 1, Level 1)
     # Hint: step = size - overlap. Loop `start` over range(0, len(text), step) and take
     #       text[start:start + size]. Stop once a piece reaches the end of the text.
-    raise NotImplementedError("Task 1 Level 1: chunk_fixed_size")
+    step = size - overlap
+    chunks = []
+    for start in range(0, len(text), step):
+        chunk = text[start:start+size]
+        chunks.append(chunk)
+        if start + size >= len(text):
+            break
+    
+    return chunks
 
 
 # ----------------------------------------------------------------------------
@@ -104,7 +112,49 @@ def split_into_sections(markdown: str) -> list[tuple[str, str]]:
     #             (append a marker like ("__noise__", []) for noise so its lines go nowhere useful)
     #       - otherwise append the line to the LAST section's list of lines
     #   finally join each section's lines with "\n", strip, and keep non-noise, non-empty ones.
-    raise NotImplementedError("Task 1 Level 2: split_into_sections")
+    sections = [("Introduction", [])]
+    current_h2 = ""
+    in_code = False
+    skipping = False
+    for line in markdown.splitlines():
+        stripped_line = line.strip()
+        if stripped_line.startswith("```"):
+            in_code = not in_code
+        if not in_code:
+            if stripped_line.startswith("# "):
+                continue  
+            elif stripped_line.startswith("## "):
+                current_h2 = stripped_line[3:].strip()
+                if is_noise_heading(current_h2):
+                    skipping = True
+                    sections.append(("__noise__", []))
+                else:
+                    skipping = False
+                    sections.append((current_h2, []))
+            elif stripped_line.startswith("### "):
+                if current_h2 and not skipping:
+                    current_h3 = stripped_line[4:].strip()
+                    section_path = f"{current_h2} > {current_h3}"
+                    sections.append((section_path, []))
+                else:
+                    skipping = True
+                    sections.append(("__noise__", []))
+            else:
+                if not skipping:
+                    sections[-1][1].append(line)
+        else:
+            if not skipping:
+                sections[-1][1].append(line)
+    
+    result = []
+    for path, lines in sections:
+        if path == "__noise__":
+            continue
+        body = "\n".join(lines).strip()
+        if body:
+            result.append((path, body))
+    
+    return result
 
 
 # ----------------------------------------------------------------------------

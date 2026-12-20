@@ -6,8 +6,10 @@ that later we can log cost/latency, cache answers or swap providers in one line.
 from __future__ import annotations
 
 import time
+from typing import cast
 
 from tutor import config
+from openai.types.chat import ChatCompletionMessageParam
 
 _client = None
 
@@ -42,7 +44,16 @@ def chat(messages: list[dict], model: str | None = None, temperature: float = 0.
     model = model or config.LLM_MODEL
     if not model:
         raise RuntimeError("LLM_MODEL is not set in your .env")
-    raise NotImplementedError("Task 0: implement chat()")
+    
+    client = get_client()
+    typed_messages = cast(list[ChatCompletionMessageParam], messages)
+    response = client.chat.completions.create(
+        model=model,
+        messages=typed_messages,
+        temperature=temperature,
+        max_tokens=max_tokens
+    )    
+    return response.choices[0].message.content  or ""
 
 
 def ask(question: str, system: str = "You are a helpful tutor for data structures and algorithms.") -> str:
