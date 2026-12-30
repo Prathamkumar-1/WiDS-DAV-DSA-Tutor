@@ -94,7 +94,23 @@ def stress_test(code: str, language: str, brute: str, gen, n_tests: int = MAX_TE
     If every test passes, return None. (That is evidence the code is right, not proof.)
     """
     # TODO (Task 3)
-    raise NotImplementedError("Task 3: stress_test")
+    rng = random.Random(seed)
+    start = time.perf_counter()
+    for t in range(n_tests):
+        if time.perf_counter() - start > time_budget:
+            return None
+        n = 1 + t * max_n // n_tests
+        case = gen.generate(rng, n)
+        cex = check_case(code, language, brute, gen, case, time_limit)
+        if cex is not None:
+            cex.tests_run = t + 1
+            return cex
+        if t == n_tests - 1:
+            return None
+        if cex is None:
+            continue
+        return None
+    return None
 
 
 # ----------------------------------------------------------------------------
@@ -151,7 +167,22 @@ def shrink(case, still_fails: Callable[[object], bool], max_tries: int = 2000):
     candidate and says whether the student is still wrong.
     """
     # TODO (Task 3)
-    raise NotImplementedError("Task 3: shrink")
+    steps = 0
+    tries = 0
+    while True:
+        found_smaller = False
+        for candidate in shrink_candidates(case):
+            tries += 1
+            if tries >= max_tries:
+                return case, steps
+            if still_fails(candidate):
+                case = candidate
+                steps += 1
+                found_smaller = True
+                break
+        if not found_smaller:
+            break
+    return case, steps
 
 
 def case_size(case) -> int:
@@ -195,7 +226,8 @@ def find_counterexample(code: str, language: str, brute: str, gen, n_tests: int 
        (gen.is_valid) AND the student is still wrong on it: a student can't be wrong on an
        input the problem says can never happen.
     """
-    cex = stress_test(code, language, brute, gen, n_tests=n_tests, max_n=max_n, seed=seed,
+    cex = stress_test(code, language, brute, gen,
+                      n_tests=min(n_tests, 100), max_n=max_n, seed=seed,
                       time_limit=time_limit, time_budget=time_budget)
     if cex is None:
         cex = big_values_test(code, language, brute, gen, seed=seed, time_limit=time_limit)

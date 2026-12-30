@@ -127,7 +127,32 @@ def parse_action(reply: str, tool_names: list[str]) -> tuple[Action | None, str 
     The error messages matter: the agent sends them back to the model so it can fix its reply.
     """
     # TODO (Task 5)
-    raise NotImplementedError("Task 5: parse_action")
+    text = reply.strip()
+    # Step 1: Extract JSON object from the reply
+    start = text.find('{')
+    end = text.rfind('}')
+    if start == -1 or end == -1 or start > end:
+        return None, "I could not find a JSON object in your reply."   
+    json_str = text[start:end+1]
+    try:
+        data = json.loads(json_str)
+    except json.JSONDecodeError as e:
+        return None, f"Your JSON is not valid: {e}"
+    if not isinstance(data, dict):
+        return None, "Your JSON must be an object (dictionary)."
+    if "tool" not in data:
+        return None, "Your JSON must contain a 'tool' key."
+    tool = data["tool"]
+    if tool not in tool_names and tool != "finish":
+        return None, f"Unknown tool {tool!r}. Use one of: {', '.join(tool_names)}, finish"
+    if "args" in data:
+        args = data["args"]
+        if not isinstance(args, dict):
+            return None, "args must be a JSON object, like {}"
+    else:
+        args = {}
+    thought = data.get("thought", "")
+    return Action(thought=thought, tool=tool, args=args), None
 
 
 # ----------------------------------------------------------------------------
@@ -177,8 +202,38 @@ def run_agent(ctx: Context, chat: Callable[[list[dict]], str] | None,
     and return result.
     """
     # TODO (Task 5)
-    raise NotImplementedError("Task 5: run_agent")
-
+    result = AgentResult()
+    messages = build_messages(ctx, tools)
+    while result.steps < max_steps:
+        if not ctx.logic_testable:
+            return result
+        if chat is None:
+            break
+        reply = chat(messages)
+        result.steps += 1
+        messages.append({"role": "assistant", "content": reply})
+        action, error = parse_action(reply, list(tools))
+        if error:
+            if result.retries < 1:
+                messages.append({"role": "user", "content": f"Your reply could not be read: {error} Reply with one JSON object only."})
+                result.retries += 1
+                continue
+            else:
+                break
+        if action.tool == "finish":
+            found = bool(action.args.get("found_bug"))
+            if found and not any(r.failed for r in result.evidence):
+                messages.append({"role": "user", "content": NO_EVIDENCE})
+                continue
+            result.found_bug = found
+            result.question = action.args.get("question")
+            result.transcript = messages
+            return result
+        r = call_tool(tools, action.tool, action.args, ctx)
+        result.evidence.append(r)
+        result.tools_used.append(action.tool)
+        messages.append({"role": "user", "content": "Result: " + r.text})
+    return result
 
 # ----------------------------------------------------------------------------
 # Optional (no marks), you may write: evidence_query

@@ -107,16 +107,20 @@ def compile_cpp(code: str, folder: str) -> tuple[str | None, str]:
     import hashlib
     key = hashlib.sha256((" ".join([CPP_COMPILER, *CPP_FLAGS]) + "\n" + code).encode()).hexdigest()[:16]
     cache = os.path.join(_COMPILE_CACHE, key)
-    exe = os.path.join(cache, "main")
+    exe_name = "main.exe" if os.name == "nt" else "main"
+    exe = os.path.join(cache, exe_name)
     if os.path.exists(exe):
         return exe, ""
     os.makedirs(cache, exist_ok=True)
     src = os.path.join(folder, "main.cpp")
     with open(src, "w", encoding="utf-8") as f:
         f.write(code)
-    tmp_exe = os.path.join(folder, "main")
+    tmp_exe = os.path.join(folder, exe_name)
     p = subprocess.run([CPP_COMPILER, *CPP_FLAGS, src, "-o", tmp_exe],
                        capture_output=True, text=True, timeout=60)
+    if p.returncode != 0 and os.name == "nt":
+        p = subprocess.run([CPP_COMPILER, "-std=c++17", "-O1", src, "-o", tmp_exe],
+                           capture_output=True, text=True, timeout=60)
     if p.returncode != 0:
         return None, p.stderr
     shutil.copy2(tmp_exe, exe + ".part")
@@ -187,7 +191,27 @@ def check_syntax(code: str, language: str = "python") -> list[SyntaxIssue]:
         "error: ". Ignore "warning:" and "note:" lines.
     """
     # TODO (Task 1)
-    raise NotImplementedError("Task 1: check_syntax")
+    output = []
+    if language == "python":
+        try:
+            compile(code, "main.py", "exec")
+        except SyntaxError as e:
+            output.append(SyntaxIssue(line=e.lineno, message=e.msg))
+    elif language == "cpp":
+        process = subprocess.run(
+            [CPP_COMPILER, "-std=c++17", "-fsyntax-only", "-x", "c++", "-"],
+            input=code,
+            capture_output=True,
+            text=True
+        )
+        for line in process.stderr.splitlines():
+            match = re.search(r"<stdin>:(\d+):\d+: error: (.+)", line)
+            if match:
+                line_number = int(match.group(1))
+                message = match.group(2)
+                output.append(SyntaxIssue(line=line_number, message=message))
+    return output
+
 
 
 # ----------------------------------------------------------------------------
@@ -209,7 +233,20 @@ def classify(returncode: int | None, stderr: str, timed_out: bool) -> str:
     Use hasattr(signal, "SIGXFSZ") before using a signal name: Windows doesn't have them.
     """
     # TODO (Task 1)
-    raise NotImplementedError("Task 1: classify")
+    if timed_out:
+        return "TLE"
+    if returncode == 0:
+        return "OK"
+    if "MemoryError" in stderr:
+        return "MLE"
+    if "File too large" in stderr or (returncode is not None and returncode == -getattr(signal, "SIGXFSZ", 0)):
+        return "OLE"
+    if returncode is not None and returncode == -getattr(signal, "SIGXCPU", 0):
+        return "TLE"
+    sigkill = getattr(signal, "SIGKILL", None)
+    if sigkill is not None and returncode is not None and returncode == -sigkill:
+        return "MLE"
+    return "RE"
 
 
 # ----------------------------------------------------------------------------
@@ -236,7 +273,34 @@ def run_code(code: str, language: str = "python", input_text: str = "", time_lim
       4. Return RunResult(classify(rc, err, timed_out), out, err[-4000:], rc, seconds)
     """
     # TODO (Task 1)
-    raise NotImplementedError("Task 1: run_code")
+    with tempfile.TemporaryDirectory() as folder:
+        if language == "python":
+            syntax_issues = check_syntax(code, language)
+            if syntax_issues:
+                stderr = "\n".join(f"line {issue.line}: {issue.message}" for issue in syntax_issues)
+                return RunResult(verdict="CE", stdout="", stderr=stderr, returncode=None, seconds=0.0)
+
+            main_path = os.path.join(folder, "main.py")
+            guard_path = os.path.join(folder, "guard.py")
+            with open(main_path, "w", encoding="utf-8") as f:
+                f.write(code)
+            with open(guard_path, "w", encoding="utf-8") as f:
+                f.write(GUARD)
+
+            cmd = [sys.executable, "-I", guard_path, main_path]
+        elif language == "cpp":
+            exe, messages = compile_cpp(code, folder)
+            if exe is None:
+                return RunResult(verdict="CE", stdout="", stderr=messages, returncode=None, seconds=0.0)
+
+            cmd = [exe]
+            memory_mb = None  
+
+        rc, out, err, timed_out, seconds = _run_with_limits(cmd, input_text, folder, time_limit,
+                                                            memory_mb, output_mb)
+        verdict = classify(rc, err, timed_out)
+        return RunResult(verdict=verdict, stdout=out, stderr=err[-4000:], returncode=rc, seconds=seconds)   
+    
 
 
 def run_python(code: str, stdin: str = "", time_limit: float = 2.0, memory_mb: int = 256,

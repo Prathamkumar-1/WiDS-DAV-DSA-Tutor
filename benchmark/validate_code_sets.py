@@ -145,7 +145,16 @@ def check_logic(entry: dict, problem: Problem) -> list[str]:
     5. Otherwise [] (a wrong answer, a crash or a timeout all show the bug).
     """
     # TODO (Task 2)
-    raise NotImplementedError("Task 2: check_logic")
+    output = reference_output(problem, entry["failing_input"])
+    if output is None:  
+        return ["failing_input does not follow the problem's input rules"]
+    r = run_code(entry["code"], entry["language"], entry["failing_input"], time_limit=TIME_LIMIT)
+    if r.verdict == "CE":
+        return ["the code does not compile (use kind syntax_and_logic)"]
+    if r.verdict == "OK" and outputs_match(r.stdout, output):
+        return ["the code gives the right answer on failing_input, so it does not show the bug"]
+    return []
+
 
 
 def check_syntax_and_logic(entry: dict, problem: Problem) -> list[str]:
@@ -192,7 +201,17 @@ def check_correct(entry: dict, problem: Problem) -> list[str]:
     Otherwise [].
     """
     # TODO (Task 2)
-    raise NotImplementedError("Task 2: check_correct")
+    inputs = [s["input"] for s in problem.samples] + random_inputs(problem, RANDOM_TESTS)
+    for text in inputs:
+        expected = reference_output(problem, text)
+        if expected is None:
+            return [f"the input does not follow the problem's input rules:\n{text}"]
+        r = run_code(entry["code"], entry["language"], text, time_limit=TIME_LIMIT)
+        if r.verdict != "OK":
+            return [f"the code is wrong on this input (verdict {r.verdict}):\n{text}"]
+        if not outputs_match(r.stdout, expected):
+            return [f"the code is wrong on this input:\n{text}"]   
+    return []
 
 
 # ----------------------------------------------------------------------------
